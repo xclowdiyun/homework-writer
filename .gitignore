@@ -1,0 +1,20 @@
+# Python 虚拟环境和缓存
+.venv/
+__pycache__/
+*.py[cod]
+
+# 本地配置和密钥
+.env
+config.yaml
+
+# 运行时数据：图片、裁剪图和 SQLite 数据库
+data/
+
+# 日志和系统文件
+*.log
+.DS_Store
+Thumbs.db
+
+# 编辑器配置
+.vscode/
+.idea/

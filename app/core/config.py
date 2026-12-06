@@ -1,0 +1,62 @@
+"""从 .env 读取本机配置；AI 配置目前不读取、不使用。"""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+load_dotenv(BASE_DIR / ".env")
+
+WEB_DIR = BASE_DIR / "web"
+HOST = os.getenv("HOMEWORK_WRITER_HOST", "0.0.0.0")
+PORT = int(os.getenv("HOMEWORK_WRITER_PORT", "8000"))
+
+
+def get_configured_path(name, default):
+    """把相对配置路径转换为以项目根目录为基准的绝对路径。"""
+    path = Path(os.getenv(name, default))
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+DATA_DIR = get_configured_path("HOMEWORK_WRITER_DATA_DIR", "data")
+DATABASE_PATH = DATA_DIR / "round1.db"
+UPLOAD_DIR = DATA_DIR / "uploads"
+PAGES_DIR = DATA_DIR / "pages"
+CROPS_DIR = DATA_DIR / "crops"
+OCR_RESULT_DIR = DATA_DIR / "ocr"
+
+MAX_UPLOAD_MB = int(os.getenv("HOMEWORK_WRITER_UPLOAD_MAX_MB", "10"))
+if MAX_UPLOAD_MB <= 0:
+    raise ValueError("HOMEWORK_WRITER_UPLOAD_MAX_MB 必须是大于 0 的整数。")
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+# OCR 配置：默认使用云端接口，本地适配器保留但未接入。
+OCR_MODE = os.getenv("HOMEWORK_WRITER_OCR_MODE", "api").lower()
+if OCR_MODE not in {"mock", "local", "api"}:
+    raise ValueError("HOMEWORK_WRITER_OCR_MODE 只能是 mock、local 或 api。")
+OCR_LOCAL_ENGINE = os.getenv("HOMEWORK_WRITER_OCR_LOCAL_ENGINE", "paddleocr")
+OCR_LOCAL_MODEL_PATH = os.getenv("HOMEWORK_WRITER_OCR_LOCAL_MODEL_PATH", "")
+OCR_API_URL = os.getenv(
+    "HOMEWORK_WRITER_OCR_API_URL",
+    "https://tcd3fb3f57m7o8if.aistudio-app.com/layout-parsing",
+)
+OCR_API_KEY = os.getenv("HOMEWORK_WRITER_OCR_API_KEY", "")
+OCR_API_TIMEOUT = int(os.getenv("HOMEWORK_WRITER_OCR_API_TIMEOUT", "60"))
+if OCR_API_TIMEOUT <= 0:
+    raise ValueError("HOMEWORK_WRITER_OCR_API_TIMEOUT 必须是大于 0 的整数。")
+
+# 单张题目裁剪图最多占纸张高度的比例，避免生成过大的写字框。
+MAX_ANSWER_BOX_RATIO = float(os.getenv("HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO", "0.45"))
+
+PICTURE_KEYWORDS = [
+    keyword.strip()
+    for keyword in os.getenv("HOMEWORK_WRITER_PICTURE_KEYWORDS", "如图,下图,图中").split(",")
+    if keyword.strip()
+]
+
+
+def ensure_data_directories():
+    """确保上传、校正和裁剪图片的运行时目录存在。"""
+    for directory in (UPLOAD_DIR, PAGES_DIR, CROPS_DIR, OCR_RESULT_DIR):
+        directory.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,198 @@
+# Homework Writer
+
+基于 Python、FastAPI 和原生 HTML/CSS/JavaScript 的手写作业识别与处理网站，为后续 3D 打印手写机器人准备数据。
+
+**当前完成阶段 1–9：拍照上传 → 自动四角检测 → 透视校正 → 实际尺寸记录 → OCR 识别 → 题目与写字区划分 → 选框人工编辑 → 看图题裁剪 → 第一轮入库。**
+
+不做的事情（刻意保留）：AI 答题、生成答案、分析图片内容、生成 G-code、连接打印机、第二/三轮逻辑。
+
+## 1. 完整流程
+
+1. **拍照或上传**：手机用 `capture="environment"` 调起后置相机，电脑可选择本地文件。支持 JPG / JPEG / PNG / WEBP。
+2. **自动归类**：后端按真实文件头校验格式，存到 `data/uploads/图片ID/original.扩展名`，每张图一个独立目录。
+3. **自动四角检测**：缩放后用 OpenCV 找最大四边形；找不到就退回页面内缩边框并标记 `detected=false`。
+4. **人工微调 + 透视校正**：Canvas 四点拖拽（Pointer Events，命中半径 24px），`warpPerspective` 输出 `data/pages/图片ID/corrected.png`。
+5. **记录实际尺寸**：输入纸张宽/长（cm，最多两位小数），换算成 mm 存到同目录 `paper_size.json`，最近 10 次写进 Cookie。
+6. **OCR**：默认调用云端文档解析接口（`HOMEWORK_WRITER_OCR_MODE=api`），返回的三种可能结构都会归一化成统一的文字行。原始结果另存 `data/ocr/图片ID.json`。
+7. **题目与写字区划分**：按题号切题，选项/填空找括号与下划线生成写字区，解答题按纸张比例留白。
+8. **看图题**：命中关键词（如下图、如图、图中……）的题目生成 `has_picture=true`，并把题目区域裁到 `data/crops/图片ID/q序号.png`，**不分析图片内容**。
+9. **选框编辑 + 入库**：可增、删、移动、缩放题目框和写字区，可改题目文字、改写字区归属，最后写入 `data/round1.db` 的 `assignment` 与 `item` 两张表。
+
+## 2. 环境要求与依赖安装
+
+建议 Python 3.11。在项目目录打开 PowerShell：
+
+```powershell
+cd D:\3dprinthomework\homework-writer
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+不能激活虚拟环境时直接用虚拟环境里的解释器：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## 3. 配置 .env
+
+项目提供两个文件：
+
+- `.env`：本机实际配置，已被 Git 忽略，**不要提交**。
+- `.env.example`：完整配置要求与注释，可提交。
+
+新电脑首次使用：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `HOMEWORK_WRITER_HOST` | 监听地址，手机局域网访问用 `0.0.0.0` |
+| `HOMEWORK_WRITER_PORT` | 网站端口，默认 `8000` |
+| `HOMEWORK_WRITER_DATA_DIR` | 运行时数据目录，相对路径以项目根为基准 |
+| `HOMEWORK_WRITER_UPLOAD_MAX_MB` | 单张图片最大 MB 数，必须大于 0 |
+| `HOMEWORK_WRITER_OCR_MODE` | `api`（云端，默认）/ `mock`（离线测试数据）/ `local`（预留未接入） |
+| `HOMEWORK_WRITER_OCR_API_URL` | 云端文档解析接口地址 |
+| `HOMEWORK_WRITER_OCR_API_KEY` | 云端 Access Token，只写本机 `.env`，不要带 `token ` 前缀 |
+| `HOMEWORK_WRITER_OCR_API_TIMEOUT` | 单次请求超时秒数 |
+| `HOMEWORK_WRITER_OCR_LOCAL_ENGINE` / `_MODEL_PATH` | 本地 OCR 预留配置 |
+| `HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO` | 自动生成的写字区最大高度，按纸张高度比例 |
+| `HOMEWORK_WRITER_PICTURE_KEYWORDS` | 看图题关键词，英文逗号分隔 |
+
+`.env.example` 末尾的 `HOMEWORK_WRITER_LLM_*` 只是未来占位，程序不读取。
+
+**密钥没填时不会崩**：点“开始识别题目”会提示“还没有配置云端 OCR 密钥”。想先跑通流程，把 `HOMEWORK_WRITER_OCR_MODE` 改成 `mock` 即可，用的是固定测试文字。
+
+## 4. 启动网站
+
+```powershell
+# 已激活虚拟环境
+$env:PYTHONPATH='D:\3dprinthomework\homework-writer'
+python -m app.main
+
+# 或者直接指定解释器
+$env:PYTHONPATH='D:\3dprinthomework\homework-writer'
+.\.venv\Scripts\python.exe -m app.main
+```
+
+缺少 `PYTHONPATH` 会报 `ModuleNotFoundError: No module named 'app'`。看到 `Uvicorn running` 后保持窗口开启。
+
+## 5. 访问与操作
+
+- 电脑首页：<http://127.0.0.1:8000>
+- 健康检查：<http://127.0.0.1:8000/api/health>
+- API 文档：<http://127.0.0.1:8000/api/docs>
+
+操作顺序：
+
+1. 拍照或上传一张作业图片。
+2. 在 02 段检查四个蓝点，拖到纸张四角，点“确认校正”。
+3. 在 03 段输入纸张宽、长（cm），点“保存尺寸”。
+4. 点“开始识别题目”，等 04 段出现蓝色题目框和红色写字区。
+5. 在 04 段修正：拖框移动、拖四角缩放、增删框、改题目文字、改写字区归属。
+6. 点“保存到数据库”，页面会显示作业编号和题目数量。
+
+## 6. 手机局域网访问
+
+1. 电脑与手机连同一个 Wi-Fi，`.env` 保持 `HOMEWORK_WRITER_HOST=0.0.0.0`。
+2. `ipconfig` 查 WLAN 的 IPv4，例如 `192.168.1.208`。
+3. 手机浏览器打开 `http://192.168.1.208:8000`（换成实际地址）。
+4. 点“拍照”，允许相机权限。
+
+电脑能访问而手机不能时，检查 Windows 防火墙是否允许 Python 在专用网络通信，以及路由器是否开了设备隔离。不要把服务暴露到公网。
+
+## 7. 响应式测试
+
+1. 按 `F12`，再按 `Ctrl+Shift+M` 打开设备工具栏。
+2. 分别测 `360×800`、`390×844`、`1440×900`。
+3. 检查没有横向滚动条、按钮触摸区 ≥44px、正文 ≥16px。
+4. 04 段在手机上画布与面板上下堆叠，宽屏（≥900px）才左右分栏。
+
+## 8. 接口清单
+
+| 方法 | 地址 | 用途 |
+| --- | --- | --- |
+| GET | `/` | 首页 |
+| GET | `/api/health` | 通信检查，返回上传大小限制 |
+| POST | `/api/upload` | 上传并校验图片，自动归类保存 |
+| GET | `/api/upload/{image_id}/source` | 原图 |
+| GET | `/api/upload/{image_id}/corrected` | 校正图 |
+| GET | `/api/upload/{image_id}/corners` | 自动检测纸张四角坐标 |
+| POST | `/api/upload/{image_id}/warp` | 四点透视校正，生成 corrected.png |
+| POST | `/api/upload/{image_id}/paper-size` | 保存实际纸张尺寸（cm → mm） |
+| POST | `/api/analyze/{image_id}` | OCR + 题目划分 + 看图题裁剪 |
+| POST | `/api/save/{image_id}` | 保存编辑后的题目框与写字区 |
+| GET | `/api/assignment/{id}` | 读取已保存的一条作业 |
+
+## 9. 数据落盘结构
+
+```text
+data/
+├── uploads/图片ID/original.jpg          # 原图
+├── pages/图片ID/corrected.png           # 校正图
+├── pages/图片ID/paper_size.json         # 实际尺寸（mm）
+├── crops/图片ID/q2.png                  # 看图题题目区裁剪
+├── ocr/图片ID.json                      # 原始 OCR 文字行
+└── round1.db                            # assignment + item 两张表
+```
+
+数据库字段要点：
+
+- `assignment`：原图路径、校正图路径、纸张宽高（mm）、图片像素宽高、创建时间。
+- `item`：所属作业、题目文字、题目框 JSON、写字区 JSON（一题可多个）、`has_picture`、裁剪图路径；主键 `(id, assignment_id)`，作业删除时级联删除。
+
+所有坐标都是**校正图的原始像素**，不是屏幕坐标。
+
+## 10. 项目目录
+
+```text
+homework-writer/
+├── README.md
+├── requirements.txt
+├── .gitignore
+├── .env                     # 本机配置，不提交
+├── .env.example             # 配置要求与示例
+├── app/
+│   ├── main.py              # FastAPI 入口
+│   ├── api/
+│   │   ├── upload.py        # 上传、四角、校正、尺寸
+│   │   ├── detect.py        # OCR、划分、看图题裁剪
+│   │   └── save.py          # 保存与读取
+│   ├── core/
+│   │   ├── config.py        # 读取 .env
+│   │   ├── db.py            # SQLite 初始化与读写
+│   │   └── units.py         # cm/mm 换算
+│   ├── services/
+│   │   ├── warp.py          # 四角检测与透视校正
+│   │   ├── ocr_base.py      # OCR 结果归一化
+│   │   ├── ocr_api.py       # 云端 OCR
+│   │   ├── ocr_mock.py      # 离线测试数据
+│   │   ├── ocr_local.py     # 本地 OCR 占位
+│   │   ├── segment.py       # 题目切分与写字区
+│   │   ├── picture_flag.py  # 看图题判断
+│   │   └── llm_client.py    # 未来占位，不使用
+│   └── prompts/
+├── web/
+│   ├── index.html           # 四个操作区
+│   ├── style.css            # 蓝色主色 + 淡红辅色
+│   ├── crop.js              # 四角拖拽编辑器
+│   ├── boxes.js             # 题目框/写字区编辑器
+│   └── app.js               # 全流程交互
+├── data/
+└── tests/
+```
+
+## 11. 常见问题
+
+- **点识别提示没有密钥**：`.env` 里的 `HOMEWORK_WRITER_OCR_API_KEY` 还是空的，填上真实 Token 后重启服务。
+- **识别报 502**：接口地址、Token、网络三选一有问题；错误信息会说明是超时、401 还是返回内容无法解析。
+- **没有识别到题目**：图片太糊或被裁掉题号；可以手动“增加题目框”再保存。
+- **保存报 409**：还没保存纸张尺寸，回到 03 段先保存。
+- **写字区没有自动生成**：只在括号、下划线、横线处生成；解答题按比例留白，可以手动加框。
+
+## 12. Git 与数据安全
+
+`.env`、`config.yaml`、`data/`、`.venv/` 都已加入 `.gitignore`。`.env.example` 不含真实密钥，可以提交。不要把身份证、真实姓名等隐私内容写进提交文件。
