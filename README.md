@@ -86,17 +86,32 @@ Copy-Item .env.example .env
 
 ## 4. 启动网站
 
-```powershell
-# 已激活虚拟环境
-$env:PYTHONPATH='D:\3dprinthomework\homework-writer'
-python -m app.main
+推荐双击项目根目录的 **`start.cmd`**（等于运行 `run.ps1`）。脚本会自动切到项目目录、用 `.venv` 里的解释器启动服务，并提示访问地址。
 
-# 或者直接指定解释器
-$env:PYTHONPATH='D:\3dprinthomework\homework-writer'
+也可以用 PowerShell 手动启动（必须在项目目录下执行，否则会报 `ModuleNotFoundError: No module named 'app'`）：
+
+```powershell
+cd D:\3dprinthomework\homework-writer
 .\.venv\Scripts\python.exe -m app.main
 ```
 
-缺少 `PYTHONPATH` 会报 `ModuleNotFoundError: No module named 'app'`。看到 `Uvicorn running` 后保持窗口开启。
+**这个窗口就是服务本身**：关掉窗口或按 `Ctrl+C`，服务立即停止，端口 8000 随之释放，不会在后台残留进程。看到 `Uvicorn running on http://0.0.0.0:8000` 就表示启动成功。
+
+不要用 `Start-Process ... -WindowStyle Hidden` 之类的方式把服务藏到后台：那样关掉窗口服务还在跑，反复启动会堆出一堆监听同一端口的进程。
+
+检查端口有没有被占用：
+
+```powershell
+Get-NetTCPConnection -LocalPort 8000 -State Listen
+```
+
+有输出说明还有服务在跑，用返回的 `OwningProcess` 结束它：
+
+```powershell
+Stop-Process -Id <OwningProcess> -Force
+```
+
+改了 `.env` 之后必须重启进程（`Ctrl+C` 再重新运行），刷新浏览器不会生效。
 
 ## 5. 访问与操作
 
@@ -170,6 +185,8 @@ data/
 homework-writer/
 ├── README.md
 ├── requirements.txt
+├── start.cmd                # 双击启动
+├── run.ps1                  # 启动脚本，窗口即服务
 ├── .gitignore
 ├── .env                     # 本机配置，不提交
 ├── .env.example             # 配置要求与示例
