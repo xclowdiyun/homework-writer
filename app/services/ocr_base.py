@@ -65,12 +65,17 @@ def build_line(text, box, confidence=1.0, source="ocr"):
     }
 
 
-def lines_from_overall_ocr(overall, source="overall_ocr"):
+def lines_from_overall_ocr(overall, source="overall_ocr", blocks=None):
     """从整页 OCR 的 rec_texts、rec_scores、rec_polys 生成行。"""
     texts = overall.get("rec_texts") or []
     scores = overall.get("rec_scores") or []
     polygons = overall.get("rec_polys") or overall.get("dt_polys") or []
     boxes = overall.get("rec_boxes") or []
+    block_boxes = []
+    for block in blocks or []:
+        bbox = flat_box(block.get("block_bbox"))
+        if bbox:
+            block_boxes.append(bbox)
     lines = []
 
     for index, text in enumerate(texts):
@@ -82,8 +87,19 @@ def lines_from_overall_ocr(overall, source="overall_ocr"):
         confidence = scores[index] if index < len(scores) else 1.0
         line = build_line(text, box, confidence, source)
         if line:
+            line["block"] = find_block_index(line["box"], block_boxes)
             lines.append(line)
     return lines
+
+
+def find_block_index(box, block_boxes):
+    """判断这行文字属于哪个版面块，找不到返回 -1。"""
+    center_x = (box[0] + box[2]) / 2
+    center_y = (box[1] + box[3]) / 2
+    for index, (x1, y1, x2, y2) in enumerate(block_boxes):
+        if x1 - 4 <= center_x <= x2 + 4 and y1 - 4 <= center_y <= y2 + 4:
+            return index
+    return -1
 
 
 def lines_from_blocks(blocks, source="layout_block"):
@@ -138,8 +154,12 @@ def lines_from_markdown(markdown_text, image_width, image_height):
     return lines
 
 
-def normalize_payload(payload, image_width, image_height):
-    """整理服务返回内容，优先使用带坐标的行级结果。"""
+def normalize_payload(payload, image_width, image_height, source_width=None, source_height=None):
+    """整理服务返回内容，优先使用带坐标的行级结果。
+
+    云端返回的坐标是按“实际发送的图片”算的；发送前可能缩放压缩过，
+    所以要用 source_width/source_height 把坐标换算回校正图的原始尺寸。
+    """
     if not isinstance(payload, dict):
         raise ValueError("OCR 服务返回的内容不是有效结构。")
 
@@ -162,7 +182,9 @@ def normalize_payload(payload, image_width, image_height):
             continue
         pruned = page.get("prunedResult") or page.get("pruned_result") or page
         overall = pruned.get("overall_ocr_res") or {}
-        page_lines = lines_from_overall_ocr(overall)
+        page_lines = lines_from_overall_ocr(
+            overall, blocks=pruned.get("parsing_res_list")
+        )
         if not page_lines:
             page_lines = lines_from_blocks(pruned.get("parsing_res_list"))
         if not page_lines:
@@ -173,4 +195,13 @@ def normalize_payload(payload, image_width, image_height):
 
     if not lines:
         raise ValueError("OCR 没有返回可用的文字行，请换一张更清晰的图片。")
+
+    # 发送图被缩放过时，把坐标按比例放大回原始尺寸。
+    if source_width and source_height:
+        scale_x = image_width / float(source_width)
+        scale_y = image_height / float(source_height)
+        if abs(scale_x - 1) > 0.001 or abs(scale_y - 1) > 0.001:
+            for line in lines:
+                x1, y1, x2, y2 = line["box"]
+                line["box"] = [x1 * scale_x, y1 * scale_y, x2 * scale_x, y2 * scale_y]
     return lines
