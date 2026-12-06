@@ -5,7 +5,13 @@ import base64
 import cv2
 import requests
 
-from app.core.config import OCR_API_KEY, OCR_API_TIMEOUT, OCR_API_URL
+from app.core.config import (
+    OCR_API_KEY,
+    OCR_API_TIMEOUT,
+    OCR_API_URL,
+    OCR_MAX_SIDE,
+    OCR_SEND_JPEG_QUALITY,
+)
 from app.services.ocr_base import normalize_payload
 
 # 图片输入固定为 1；本阶段只处理单页作业图片。
@@ -21,6 +27,39 @@ def get_image_size(image_path):
     return width, height
 
 
+def prepare_send_image(image_path):
+    """按配置缩放并压缩待发送图片，返回可以 base64 的字节。
+
+    校正图是 PNG，体积可能比原照片大好几倍；先限制长边再转 JPEG，
+    可以把上传体积降到原来的十分之一左右，300 DPI 的字迹细节基本不受影响。
+    """
+    image = cv2.imread(str(image_path))
+    if image is None:
+        raise ValueError("无法读取校正图片，请重新完成校正。")
+    if image.ndim == 3 and image.shape[2] == 4:
+        image = cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
+
+    height, width = image.shape[:2]
+    long_side = max(width, height)
+    if OCR_MAX_SIDE and long_side > OCR_MAX_SIDE:
+        scale = OCR_MAX_SIDE / long_side
+        image = cv2.resize(
+            image,
+            (max(1, round(width * scale)), max(1, round(height * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+
+    if OCR_SEND_JPEG_QUALITY:
+        success, buffer = cv2.imencode(
+            ".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, OCR_SEND_JPEG_QUALITY]
+        )
+    else:
+        success, buffer = cv2.imencode(".png", image, [cv2.IMWRITE_PNG_COMPRESSION, 3])
+    if not success:
+        raise ValueError("发送前压缩图片失败，请重试。")
+    return buffer.tobytes()
+
+
 def call_api(image_path):
     """向云端 OCR 发送 base64 图片，返回原始 JSON。"""
     if not OCR_API_KEY:
@@ -29,7 +68,7 @@ def call_api(image_path):
             "HOMEWORK_WRITER_OCR_API_KEY，然后重新启动网站。"
         )
 
-    file_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    file_data = base64.b64encode(prepare_send_image(image_path)).decode("ascii")
     payload = {
         "file": file_data,
         "fileType": IMAGE_FILE_TYPE,

@@ -46,6 +46,15 @@ OCR_API_TIMEOUT = int(os.getenv("HOMEWORK_WRITER_OCR_API_TIMEOUT", "60"))
 if OCR_API_TIMEOUT <= 0:
     raise ValueError("HOMEWORK_WRITER_OCR_API_TIMEOUT 必须是大于 0 的整数。")
 
+# 发送给云端 OCR 前对图片做体积控制：校正图是 PNG，直接发可能比原照片大好几倍。
+# MAX_SIDE 为 0 表示不缩放；JPEG 质量写 0 表示继续发送 PNG。
+OCR_MAX_SIDE = int(os.getenv("HOMEWORK_WRITER_OCR_MAX_SIDE", "3500"))
+if OCR_MAX_SIDE < 0:
+    raise ValueError("HOMEWORK_WRITER_OCR_MAX_SIDE 不能是负数，0 表示不缩放。")
+OCR_SEND_JPEG_QUALITY = int(os.getenv("HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY", "88"))
+if not 0 <= OCR_SEND_JPEG_QUALITY <= 95:
+    raise ValueError("HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY 只能是 0 到 95，0 表示发送 PNG。")
+
 # 单张题目裁剪图最多占纸张高度的比例，避免生成过大的写字框。
 MAX_ANSWER_BOX_RATIO = float(os.getenv("HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO", "0.45"))
 

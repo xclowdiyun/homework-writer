@@ -58,6 +58,8 @@ Copy-Item .env.example .env
 | `HOMEWORK_WRITER_OCR_API_URL` | 云端文档解析接口地址 |
 | `HOMEWORK_WRITER_OCR_API_KEY` | 云端 Access Token，只写本机 `.env`，不要带 `token ` 前缀 |
 | `HOMEWORK_WRITER_OCR_API_TIMEOUT` | 单次请求超时秒数 |
+| `HOMEWORK_WRITER_OCR_MAX_SIDE` | 发送前限制长边像素，超了就等比缩小，`0` 表示不缩放 |
+| `HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY` | 发送格式的 JPEG 质量（1–95），`0` 表示发送无损 PNG |
 | `HOMEWORK_WRITER_OCR_LOCAL_ENGINE` / `_MODEL_PATH` | 本地 OCR 预留配置 |
 | `HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO` | 自动生成的写字区最大高度，按纸张高度比例 |
 | `HOMEWORK_WRITER_PICTURE_KEYWORDS` | 看图题关键词，英文逗号分隔 |
@@ -65,6 +67,22 @@ Copy-Item .env.example .env
 `.env.example` 末尾的 `HOMEWORK_WRITER_LLM_*` 只是未来占位，程序不读取。
 
 **密钥没填时不会崩**：点“开始识别题目”会提示“还没有配置云端 OCR 密钥”。想先跑通流程，把 `HOMEWORK_WRITER_OCR_MODE` 改成 `mock` 即可，用的是固定测试文字。
+
+### 3.1 发送体积是怎么控制的
+
+**上传不压缩**：`/api/upload` 把收到的字节原样写进 `data/uploads/图片ID/original.扩展名`，不重新编码、不缩放。
+
+**校正图会变大**：OCR 吃的是 `data/pages/图片ID/corrected.png`，用 PNG 无损保存。实测一张 4.9 MB 手机照片，校正后是 3333×4439、约 14 MB；再 base64 编码后请求体接近 19 MB，传输慢且容易触发接口上限或超时。
+
+**所以发送前单独压一份**（只影响发出去的副本，`corrected.png` 保持原样）：
+
+1. 长边超过 `HOMEWORK_WRITER_OCR_MAX_SIDE` 就等比缩小，A4 长边 3500 约等于 300 DPI；
+2. 按 `HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY` 转成 JPEG 发送，`fileType` 仍是 1；
+3. 同一张图实测 14 MB → 约 1 MB，请求体约 1.4 MB，字迹细节基本无损。
+
+想对比“原图直发”和“压缩后发送”的识别差异：把 `SEND_JPEG_QUALITY` 改 0、`MAX_SIDE` 改 0，重启后重跑同一张图，对比 `data/ocr/图片ID.json` 里的文字行即可。
+
+**分辨率本身没被程序降低**：校正图的像素数只取决于拍照时纸张在画面里占了多少像素。一张 1600×2000 的照片拍整页 A4，校正后就是 847×1387（约 100 DPI），字迹偏糊；纸占满画面才能到 300 DPI 以上。
 
 ## 4. 启动网站
 
@@ -189,6 +207,7 @@ homework-writer/
 
 - **点识别提示没有密钥**：`.env` 里的 `HOMEWORK_WRITER_OCR_API_KEY` 还是空的，填上真实 Token 后重启服务。
 - **识别报 502**：接口地址、Token、网络三选一有问题；错误信息会说明是超时、401 还是返回内容无法解析。
+- **偶发 SSL EOF 或超时**：多是本地网络切换或代理抖动，先原样重试一次；连续失败就检查代理/VPN，必要时重启服务进程。
 - **没有识别到题目**：图片太糊或被裁掉题号；可以手动“增加题目框”再保存。
 - **保存报 409**：还没保存纸张尺寸，回到 03 段先保存。
 - **写字区没有自动生成**：只在括号、下划线、横线处生成；解答题按比例留白，可以手动加框。
