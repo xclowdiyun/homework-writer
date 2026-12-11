@@ -67,39 +67,51 @@ async function requestJson(url, options = {}) {
         data = null;
     }
     if (!response.ok) {
-        const message = data && typeof data.detail === "string" ? data.detail : "请求失败，请稍后重试。";
+        const message = data && typeof data.detail === "string"
+            ? window.I18n.backend(data.detail)
+            : window.I18n.t("error.generic");
         throw new Error(message);
     }
     return data;
 }
 
 /** 更新页面顶部的后端连接状态。 */
-function setBackendStatus(type, message) {
+function setBackendStatus(type, key) {
     statusBox.className = `status ${type}`;
-    statusText.textContent = message;
+    window.I18n.set(statusText, key);
 }
 
 /** 请求健康检查接口，并读取本机上传大小限制。 */
 async function checkBackendConnection() {
-    setBackendStatus("checking", "正在检查后端连接");
+    setBackendStatus("checking", "status.checking");
     try {
         const data = await requestJson("/api/health");
         if (data.status !== "ok") {
             throw new Error("后端状态异常");
         }
         maxUploadMb = data.max_upload_mb;
-        uploadHint.textContent = `支持 JPG、JPEG、PNG、WEBP，单张不超过 ${maxUploadMb} MB。`;
-        setBackendStatus("connected", "后端连接正常");
+        window.I18n.set(uploadHint, "upload.hint", { max: maxUploadMb });
+        setBackendStatus("connected", "status.connected");
     } catch (error) {
         console.error("后端连接检查失败：", error);
-        setBackendStatus("failed", "后端连接失败，请检查服务是否启动");
+        setBackendStatus("failed", "status.failed");
     }
 }
 
 /** 更新上传区提示文字和颜色。 */
-function setUploadStatus(message, type = "") {
-    uploadStatus.textContent = message;
+function setUploadStatus(key, type = "", params) {
+    window.I18n.set(uploadStatus, key, params);
     uploadStatus.className = `upload-status ${type}`.trim();
+}
+
+/** 显示后端或网络返回的错误原文，没有原文时用通用提示。 */
+function setUploadError(error) {
+    if (error && error.message) {
+        window.I18n.setRaw(uploadStatus, error.message);
+        uploadStatus.className = "upload-status error";
+    } else {
+        setUploadStatus("upload.failed", "error");
+    }
 }
 
 /** 上传期间禁用两个入口，防止重复提交。 */
@@ -117,7 +129,7 @@ function showPreview(file) {
     }
     previewUrl = URL.createObjectURL(file);
     imagePreview.src = previewUrl;
-    selectedFile.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`;
+    window.I18n.setRaw(selectedFile, `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`);
     previewSection.hidden = false;
     uploadResult.hidden = true;
     cropSection.hidden = true;
@@ -132,7 +144,7 @@ async function uploadImage(file) {
     const formData = new FormData();
     formData.append("file", file);
     setUploading(true);
-    setUploadStatus("正在上传，请稍候……");
+    setUploadStatus("upload.uploading");
 
     try {
         const data = await requestJson("/api/upload", { method: "POST", body: formData });
@@ -140,11 +152,11 @@ async function uploadImage(file) {
         imageId.textContent = data.image_id;
         savedPath.textContent = data.original_image;
         uploadResult.hidden = false;
-        setUploadStatus("上传成功，正在准备纸张选框。", "success");
+        setUploadStatus("upload.success", "success");
         await prepareCropEditor(true);
     } catch (error) {
         console.error("图片上传失败：", error);
-        setUploadStatus(error.message || "上传失败，请检查网络后重试。", "error");
+        setUploadError(error);
     } finally {
         setUploading(false);
     }
@@ -162,7 +174,7 @@ async function prepareCropEditor(shouldScroll = false) {
     warpButton.disabled = true;
     detectAgainButton.disabled = true;
     cropStatus.className = "process-status";
-    cropStatus.textContent = "正在自动检测纸张四角……";
+    window.I18n.set(cropStatus, "crop.detecting");
 
     try {
         const data = await requestJson(`/api/upload/${currentImageId}/corners`);
@@ -172,17 +184,15 @@ async function prepareCropEditor(shouldScroll = false) {
         );
         editorReady = true;
         warpButton.disabled = false;
-        cropStatus.textContent = data.detected
-            ? "已自动找到纸张轮廓，请检查四角后确认校正。"
-            : "没有找到可靠的纸张轮廓，已生成页面边框，请手动拖动四角。";
+        window.I18n.set(cropStatus, data.detected ? "crop.found" : "crop.notFound");
         cropStatus.classList.add(data.detected ? "success" : "warning");
-        setUploadStatus("上传成功，原件已自动归类保存。", "success");
+        setUploadStatus("upload.archived", "success");
         if (shouldScroll) {
             cropSection.scrollIntoView({ behavior: "smooth", block: "start" });
         }
     } catch (error) {
         console.error("四角检测失败：", error);
-        cropStatus.textContent = error.message;
+        window.I18n.setRaw(cropStatus, error.message);
         cropStatus.classList.add("error");
     } finally {
         detectAgainButton.disabled = false;
@@ -197,7 +207,7 @@ async function createCorrectedImage() {
     warpButton.disabled = true;
     detectAgainButton.disabled = true;
     cropStatus.className = "process-status";
-    cropStatus.textContent = "正在进行透视校正……";
+    window.I18n.set(cropStatus, "crop.warping");
 
     try {
         const data = await requestJson(`/api/upload/${currentImageId}/warp`, {
@@ -207,21 +217,21 @@ async function createCorrectedImage() {
         });
         correctedPreview.src = `${data.corrected_url}?time=${Date.now()}`;
         correctedPath.textContent = data.corrected_image;
-        correctedPixels.textContent = `校正图片：${data.image_width_px} × ${data.image_height_px} 像素`;
+        window.I18n.set(correctedPixels, "corrected.pixels", { width: data.image_width_px, height: data.image_height_px });
         correctedSection.hidden = false;
         boxesSection.hidden = true;
         paperSizeSaved = false;
         analyzeButton.disabled = true;
         analyzeStatus.className = "process-status";
-        analyzeStatus.textContent = "请先保存纸张尺寸。";
+        window.I18n.set(analyzeStatus, "analyze.needSize");
         paperResult.hidden = true;
-        sizeStatus.textContent = "";
-        cropStatus.textContent = "校正完成，请在下方填写这张校正图对应的实际纸张尺寸。";
+        window.I18n.setRaw(sizeStatus, "");
+        window.I18n.set(cropStatus, "crop.done");
         cropStatus.classList.add("success");
         correctedSection.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
         console.error("透视校正失败：", error);
-        cropStatus.textContent = error.message;
+        window.I18n.setRaw(cropStatus, error.message);
         cropStatus.classList.add("error");
         warpButton.disabled = false;
     } finally {
@@ -268,7 +278,7 @@ function renderPaperHistory() {
             paperWidth.value = item.width;
             paperHeight.value = item.height;
             sizeStatus.className = "process-status";
-            sizeStatus.textContent = "已填入历史尺寸，请确认后保存。";
+            window.I18n.set(sizeStatus, "paper.historyFilled");
         });
         historyList.appendChild(button);
     });
@@ -292,13 +302,13 @@ async function savePaperSize(event) {
     paperResult.hidden = true;
 
     if (!isValidPaperSize(width) || !isValidPaperSize(height)) {
-        sizeStatus.textContent = "请输入大于 0 的数字，最多保留两位小数，不能包含其他字符。";
+        window.I18n.set(sizeStatus, "paper.invalid");
         sizeStatus.classList.add("error");
         return;
     }
 
     saveSizeButton.disabled = true;
-    sizeStatus.textContent = "正在保存尺寸……";
+    window.I18n.set(sizeStatus, "paper.saving");
     try {
         const data = await requestJson(`/api/upload/${currentImageId}/paper-size`, {
             method: "POST",
@@ -310,17 +320,17 @@ async function savePaperSize(event) {
         paperWidth.value = normalizedWidth;
         paperHeight.value = normalizedHeight;
         savePaperHistory(normalizedWidth, normalizedHeight);
-        sizeStatus.textContent = "尺寸保存成功，可以开始识别题目。";
+        window.I18n.set(sizeStatus, "paper.saved");
         sizeStatus.classList.add("success");
-        paperResult.textContent = `已保存：宽 ${data.paper_width_mm} mm，长 ${data.paper_height_mm} mm。`;
+        window.I18n.set(paperResult, "paper.result", { width: data.paper_width_mm, height: data.paper_height_mm });
         paperResult.hidden = false;
         paperSizeSaved = true;
         analyzeButton.disabled = false;
         analyzeStatus.className = "process-status";
-        analyzeStatus.textContent = "尺寸已就绪，点击上方按钮开始 OCR 识别。";
+        window.I18n.set(analyzeStatus, "analyze.ready");
     } catch (error) {
         console.error("尺寸保存失败：", error);
-        sizeStatus.textContent = error.message;
+        window.I18n.setRaw(sizeStatus, error.message);
         sizeStatus.classList.add("error");
     } finally {
         saveSizeButton.disabled = false;
@@ -334,24 +344,28 @@ async function analyzePage() {
     }
     analyzeButton.disabled = true;
     analyzeStatus.className = "process-status";
-    analyzeStatus.textContent = "正在识别题目，请稍候……";
+    window.I18n.set(analyzeStatus, "analyze.running");
 
     try {
         const data = await requestJson(`/api/analyze/${currentImageId}`, { method: "POST" });
         boxesSection.hidden = false;
         boxStatus.className = "process-status";
-        boxStatus.textContent = `识别完成：${data.items.length} 道题，共 ${data.ocr_line_count} 行文字（模式 ${data.ocr_mode}）。`;
+        window.I18n.set(boxStatus, "analyze.summary", {
+            items: data.items.length,
+            lines: data.ocr_line_count,
+            mode: data.ocr_mode,
+        });
         boxStatus.classList.add("success");
         // 先打开面板开关，编辑器载入完成时会立即回调一次选中状态。
         boxEditorReady = true;
         await window.BoxEditor.load(`${data.corrected_url}?time=${Date.now()}`, data.items);
         renderPanel(null, window.BoxEditor.getItems());
-        analyzeStatus.textContent = "识别完成，请在下方检查框的位置。";
+        window.I18n.set(analyzeStatus, "analyze.done");
         analyzeStatus.classList.add("success");
         boxesSection.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
         console.error("题目识别失败：", error);
-        analyzeStatus.textContent = error.message;
+        window.I18n.setRaw(analyzeStatus, error.message);
         analyzeStatus.classList.add("error");
         analyzeButton.disabled = false;
     }
@@ -364,17 +378,23 @@ function renderPanel(selection, items) {
     }
     const total = items.length;
     if (!selection) {
-        selectionInfo.textContent = `未选中任何框，共 ${total} 道题。`;
+        window.I18n.set(selectionInfo, "boxes.selectionNoneTotal", { total });
         questionText.value = "";
         questionText.disabled = true;
         reassignRow.hidden = true;
     } else {
         const item = items[selection.itemIndex];
         if (selection.kind === "question") {
-            selectionInfo.textContent = `已选中题目 ${selection.itemIndex + 1}，包含 ${item.answer_boxes.length} 个写字区。`;
+            window.I18n.set(selectionInfo, "boxes.selectedQuestion", {
+                n: selection.itemIndex + 1,
+                answers: item.answer_boxes.length,
+            });
             questionText.disabled = false;
         } else {
-            selectionInfo.textContent = `已选中题目 ${selection.itemIndex + 1} 的写字区 ${selection.answerIndex + 1}。`;
+            window.I18n.set(selectionInfo, "boxes.selectedAnswer", {
+                n: selection.itemIndex + 1,
+                a: selection.answerIndex + 1,
+            });
             questionText.disabled = true;
         }
         questionText.value = item.question_text;
@@ -383,7 +403,7 @@ function renderPanel(selection, items) {
         items.forEach((option, index) => {
             const element = document.createElement("option");
             element.value = String(index);
-            element.textContent = `题目 ${index + 1}`;
+            element.textContent = window.I18n.t("boxes.ownerOption", { n: index + 1 });
             answerOwner.appendChild(element);
         });
         answerOwner.value = String(selection.itemIndex);
@@ -406,13 +426,16 @@ function renderPanel(selection, items) {
         const text = document.createElement("span");
         text.className = "item-text";
         const summary = item.question_text.replace(/\s+/g, " ").slice(0, 28);
-        text.textContent = `${summary || "（无文字）"} · ${item.answer_boxes.length} 个写字区`;
+        text.textContent = window.I18n.t("boxes.itemSummary", {
+            summary: summary || window.I18n.t("boxes.noText"),
+            answers: item.answer_boxes.length,
+        });
 
         button.append(number, text);
         if (item.has_picture) {
             const flag = document.createElement("span");
             flag.className = "item-flag";
-            flag.textContent = "看图";
+            flag.textContent = window.I18n.t("boxes.pictureFlag");
             button.appendChild(flag);
         }
         button.addEventListener("click", () => {
@@ -429,7 +452,7 @@ async function saveAssignment() {
     }
     saveAssignmentButton.disabled = true;
     saveStatus.className = "process-status";
-    saveStatus.textContent = "正在保存到数据库……";
+    window.I18n.set(saveStatus, "save.saving");
     saveResult.hidden = true;
 
     try {
@@ -438,13 +461,13 @@ async function saveAssignment() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ items: window.BoxEditor.getItems() }),
         });
-        saveStatus.textContent = "保存成功。";
+        window.I18n.set(saveStatus, "save.success");
         saveStatus.classList.add("success");
-        saveResult.textContent = `作业编号 ${data.assignment_id}，共保存 ${data.item_count} 道题。数据已写入 data/round1.db。`;
+        window.I18n.set(saveResult, "save.result", { id: data.assignment_id, count: data.item_count });
         saveResult.hidden = false;
     } catch (error) {
         console.error("保存失败：", error);
-        saveStatus.textContent = error.message;
+        window.I18n.setRaw(saveStatus, error.message);
         saveStatus.classList.add("error");
     } finally {
         saveAssignmentButton.disabled = false;
@@ -460,11 +483,11 @@ function handleFileSelection(event) {
     }
     const extension = file.name.split(".").pop().toLowerCase();
     if (!allowedTypes.has(file.type) && !allowedExtensions.has(extension)) {
-        setUploadStatus("只支持 JPG、JPEG、PNG、WEBP 图片。", "error");
+        setUploadStatus("upload.badType", "error");
         return;
     }
     if (file.size > maxUploadMb * 1024 * 1024) {
-        setUploadStatus(`图片不能超过 ${maxUploadMb} MB。`, "error");
+        setUploadStatus("upload.tooBig", "error", { max: maxUploadMb });
         return;
     }
 
@@ -476,11 +499,11 @@ function handleFileSelection(event) {
 function applyEditorMessage(message) {
     boxStatus.className = "process-status";
     if (message) {
-        boxStatus.textContent = message;
+        window.I18n.set(boxStatus, message);
         boxStatus.classList.add("error");
         return false;
     }
-    boxStatus.textContent = "已更新选框，记得点击保存。";
+    window.I18n.set(boxStatus, "boxes.updated");
     boxStatus.classList.add("success");
     return true;
 }
@@ -520,6 +543,12 @@ window.addEventListener("beforeunload", () => {
 
 window.CropEditor.init(document.getElementById("crop-canvas"));
 window.BoxEditor.init(document.getElementById("box-canvas"), renderPanel);
+
+window.I18n.onChange(() => {
+    if (boxEditorReady) {
+        renderPanel(window.BoxEditor.getSelection(), window.BoxEditor.getItems());
+    }
+});
 
 document.addEventListener("DOMContentLoaded", () => {
     checkBackendConnection();

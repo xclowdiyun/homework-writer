@@ -1,26 +1,28 @@
 # Homework Writer
 
-基于 Python、FastAPI 和原生 HTML/CSS/JavaScript 的手写作业识别与处理网站，为后续 3D 打印手写机器人准备数据。
+[简体中文](README.zh-CN.md) | **English**
 
-**当前完成阶段 1–9：拍照上传 → 自动四角检测 → 透视校正 → 实际尺寸记录 → OCR 识别 → 题目与写字区划分 → 选框人工编辑 → 看图题裁剪 → 第一轮入库。**
+A handwritten-homework recognition and processing website built with Python, FastAPI and plain HTML/CSS/JavaScript. It prepares data for a future 3D-printed handwriting robot.
 
-不做的事情（刻意保留）：AI 答题、生成答案、分析图片内容、生成 G-code、连接打印机、第二/三轮逻辑。
+**Stages 1–9 are done: take/upload a photo → automatic corner detection → perspective correction → record the real paper size → OCR → split into questions and writing areas → manual box editing → crop picture questions → save round 1 to the database.**
 
-## 1. 完整流程
+Deliberately not done: AI answering, generating answers, analysing picture content, G-code generation, printer control, rounds 2 and 3.
 
-1. **拍照或上传**：手机用 `capture="environment"` 调起后置相机，电脑可选择本地文件。支持 JPG / JPEG / PNG / WEBP。
-2. **自动归类**：后端按真实文件头校验格式，存到 `data/uploads/图片ID/original.扩展名`，每张图一个独立目录。
-3. **自动四角检测**：缩放后用 OpenCV 找最大四边形；找不到就退回页面内缩边框并标记 `detected=false`。
-4. **人工微调 + 透视校正**：Canvas 四点拖拽（Pointer Events，命中半径 24px），`warpPerspective` 输出 `data/pages/图片ID/corrected.png`。
-5. **记录实际尺寸**：输入纸张宽/长（cm，最多两位小数），换算成 mm 存到同目录 `paper_size.json`，最近 10 次写进 Cookie。
-6. **OCR**：默认调用云端文档解析接口（`HOMEWORK_WRITER_OCR_MODE=api`），返回的三种可能结构都会归一化成统一的文字行。原始结果另存 `data/ocr/图片ID.json`。
-7. **题目与写字区划分**：按题号切题，选项/填空找括号与下划线生成写字区，解答题按纸张比例留白。
-8. **看图题**：命中关键词（如下图、如图、图中……）的题目生成 `has_picture=true`，并把题目区域裁到 `data/crops/图片ID/q序号.png`，**不分析图片内容**。
-9. **选框编辑 + 入库**：可增、删、移动、缩放题目框和写字区，可改题目文字、改写字区归属，最后写入 `data/round1.db` 的 `assignment` 与 `item` 两张表。
+## 1. Workflow
 
-## 2. 环境要求与依赖安装
+1. **Photo or upload**: on phones `capture="environment"` opens the rear camera; on a PC pick a local file. JPG / JPEG / PNG / WEBP are supported.
+2. **Filing**: the backend validates the real file header and stores the image at `data/uploads/<image id>/original.<ext>`, one directory per image.
+3. **Automatic corner detection**: OpenCV looks for the largest quadrilateral on a downscaled copy. If none is found it falls back to the four corners of the whole image (no inset) and marks `detected=false`, so you can drag them by hand.
+4. **Manual fine-tuning + perspective correction**: a four-point canvas (Pointer Events, 24 px hit radius); `warpPerspective` writes `data/pages/<image id>/corrected.png`.
+5. **Real size**: enter paper width/height in cm (max two decimals); converted to mm and stored in `paper_size.json` next to the corrected image. The last 10 sizes are kept in a cookie.
+6. **OCR**: the image is pre-processed first (flatten shadows, wipe out show-through from the back of the paper, see 3.3), then sent to the cloud document-parsing API (`HOMEWORK_WRITER_OCR_MODE=api`, default). The three possible response shapes are normalised into one list of text lines, and low-confidence noise lines are dropped. The raw result is saved to `data/ocr/<image id>.json`.
+7. **Questions and writing areas**: split by question number; blanks are located by brackets and underscores; for free-response questions white space is reserved according to the paper proportions.
+8. **Picture questions**: questions that match keywords (e.g. "as shown", "the figure below") get `has_picture=true` and their area is cropped to `data/crops/<image id>/q<n>.png`. **The picture content is not analysed.**
+9. **Box editing + saving**: add, delete, move and resize question boxes and writing areas, edit question text, change which question a writing area belongs to, then write everything to the `assignment` and `item` tables of `data/round1.db`.
 
-建议 Python 3.11。在项目目录打开 PowerShell：
+## 2. Requirements and installation
+
+Python 3.11 is recommended. In PowerShell, inside the project directory:
 
 ```powershell
 cd D:\3dprinthomework\homework-writer
@@ -29,219 +31,249 @@ py -3.11 -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-不能激活虚拟环境时直接用虚拟环境里的解释器：
+If you cannot activate the virtual environment, call its interpreter directly:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## 3. 配置 .env
+## 3. Configuring .env
 
-项目提供两个文件：
+Two files are provided:
 
-- `.env`：本机实际配置，已被 Git 忽略，**不要提交**。
-- `.env.example`：完整配置要求与注释，可提交。
+- `.env`: your real local configuration, ignored by Git, **never commit it**.
+- `.env.example`: the full list of settings with comments, safe to commit.
 
-新电脑首次使用：
+On a new machine:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-| 环境变量 | 用途 |
+| Variable | Purpose |
 | --- | --- |
-| `HOMEWORK_WRITER_HOST` | 监听地址，手机局域网访问用 `0.0.0.0` |
-| `HOMEWORK_WRITER_PORT` | 网站端口，默认 `8000` |
-| `HOMEWORK_WRITER_DATA_DIR` | 运行时数据目录，相对路径以项目根为基准 |
-| `HOMEWORK_WRITER_UPLOAD_MAX_MB` | 单张图片最大 MB 数，必须大于 0 |
-| `HOMEWORK_WRITER_OCR_MODE` | `api`（云端，默认）/ `mock`（离线测试数据）/ `local`（预留未接入） |
-| `HOMEWORK_WRITER_OCR_API_URL` | 云端文档解析接口地址 |
-| `HOMEWORK_WRITER_OCR_API_KEY` | 云端 Access Token，只写本机 `.env`，不要带 `token ` 前缀 |
-| `HOMEWORK_WRITER_OCR_API_TIMEOUT` | 单次请求超时秒数 |
-| `HOMEWORK_WRITER_OCR_MAX_SIDE` | 发送前限制长边像素，超了就等比缩小，`0` 表示不缩放 |
-| `HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY` | 发送格式的 JPEG 质量（1–95），`0` 表示发送无损 PNG |
-| `HOMEWORK_WRITER_OCR_LOCAL_ENGINE` / `_MODEL_PATH` | 本地 OCR 预留配置 |
-| `HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO` | 自动生成的写字区最大高度，按纸张高度比例 |
-| `HOMEWORK_WRITER_PICTURE_KEYWORDS` | 看图题关键词，英文逗号分隔 |
+| `HOMEWORK_WRITER_HOST` | Listen address; use `0.0.0.0` for access from a phone on the LAN |
+| `HOMEWORK_WRITER_PORT` | Website port, default `8000` |
+| `HOMEWORK_WRITER_DATA_DIR` | Runtime data directory; relative paths are based on the project root |
+| `HOMEWORK_WRITER_UPLOAD_MAX_MB` | Maximum size of one image in MB, must be greater than 0 |
+| `HOMEWORK_WRITER_OCR_MODE` | `api` (cloud, default) / `mock` (offline test data) / `local` (reserved, not wired in) |
+| `HOMEWORK_WRITER_OCR_API_URL` | Cloud document-parsing endpoint |
+| `HOMEWORK_WRITER_OCR_API_KEY` | Cloud access token; keep it in your local `.env` only, without a `token ` prefix |
+| `HOMEWORK_WRITER_OCR_API_TIMEOUT` | Per-request timeout in seconds |
+| `HOMEWORK_WRITER_OCR_MAX_SIDE` | Longest side in pixels before sending; larger images are scaled down proportionally, `0` disables scaling |
+| `HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY` | JPEG quality (1–95) of the sent copy, `0` sends lossless PNG |
+| `HOMEWORK_WRITER_OCR_PREPROCESS` | Pre-processing before sending (flatten lighting, wipe out show-through): `1` on (default) / `0` off |
+| `HOMEWORK_WRITER_OCR_PREPROCESS_LOW` / `_HIGH` | Levels range of the pre-processing, default `0.40` / `0.68`, see 3.3 |
+| `HOMEWORK_WRITER_OCR_MIN_CONFIDENCE` | Text lines below this confidence are dropped as noise (brackets and underscores excepted), default `0.5`, `0` disables |
+| `HOMEWORK_WRITER_OCR_LOCAL_ENGINE` / `_MODEL_PATH` | Reserved for local OCR |
+| `HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO` | Maximum height of an auto-generated writing area, as a fraction of paper height |
+| `HOMEWORK_WRITER_PICTURE_KEYWORDS` | Picture-question keywords, comma separated |
 
-`.env.example` 末尾的 `HOMEWORK_WRITER_LLM_*` 只是未来占位，程序不读取。
+The `HOMEWORK_WRITER_LLM_*` entries at the end of `.env.example` are placeholders for the future; the program does not read them.
 
-**密钥没填时不会崩**：点“开始识别题目”会提示“还没有配置云端 OCR 密钥”。想先跑通流程，把 `HOMEWORK_WRITER_OCR_MODE` 改成 `mock` 即可，用的是固定测试文字。
+**A missing key does not crash the site**: clicking "Recognize questions" shows "the cloud OCR key is not configured". To try the flow first, set `HOMEWORK_WRITER_OCR_MODE` to `mock`, which uses fixed test text.
 
-### 3.1 发送体积是怎么控制的
+### 3.1 How the request size is kept down
 
-**上传不压缩**：`/api/upload` 把收到的字节原样写进 `data/uploads/图片ID/original.扩展名`，不重新编码、不缩放。
+**Uploads are not compressed**: `/api/upload` writes the received bytes to `data/uploads/<image id>/original.<ext>` untouched, with no re-encoding or scaling.
 
-**校正图会变大**：OCR 吃的是 `data/pages/图片ID/corrected.png`，用 PNG 无损保存。实测一张 4.9 MB 手机照片，校正后是 3333×4439、约 14 MB；再 base64 编码后请求体接近 19 MB，传输慢且容易触发接口上限或超时。
+**The corrected image gets big**: OCR reads `data/pages/<image id>/corrected.png`, saved losslessly as PNG. A 4.9 MB phone photo becomes 3333×4439 and about 14 MB after correction; base64 pushes the request body close to 19 MB, which is slow and may hit the API's size limit or time out.
 
-**所以发送前单独压一份**（只影响发出去的副本，`corrected.png` 保持原样）：
+**So a separate copy is compressed before sending** (the copy only; `corrected.png` stays as is):
 
-1. 长边超过 `HOMEWORK_WRITER_OCR_MAX_SIDE` 就等比缩小，A4 长边 3500 约等于 300 DPI；
-2. 按 `HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY` 转成 JPEG 发送，`fileType` 仍是 1；
-3. 同一张图实测 14 MB → 约 1 MB，请求体约 1.4 MB，字迹细节基本无损。
+1. If the longest side exceeds `HOMEWORK_WRITER_OCR_MAX_SIDE` it is scaled down proportionally (an A4 long side of 3500 px is roughly 300 DPI);
+2. it is encoded as JPEG at `HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY` (`fileType` stays 1);
+3. on the same image this took 14 MB down to about 1 MB, a request body of about 1.4 MB, with almost no loss of stroke detail.
 
-想对比“原图直发”和“压缩后发送”的识别差异：把 `SEND_JPEG_QUALITY` 改 0、`MAX_SIDE` 改 0，重启后重跑同一张图，对比 `data/ocr/图片ID.json` 里的文字行即可。
+To compare "send the original" with "send compressed": set `SEND_JPEG_QUALITY` and `MAX_SIDE` to 0, restart, rerun the same image and compare the lines in `data/ocr/<image id>.json`.
 
-**分辨率本身没被程序降低**：校正图的像素数只取决于拍照时纸张在画面里占了多少像素。一张 1600×2000 的照片拍整页 A4，校正后就是 847×1387（约 100 DPI），字迹偏糊；纸占满画面才能到 300 DPI 以上。
+**The program never lowers the resolution itself**: the corrected image's pixel count only depends on how many pixels the paper occupies in your photo. A 1600×2000 photo of a whole A4 page becomes 847×1387 (about 100 DPI) and the handwriting is blurry; the paper has to fill the frame to reach 300 DPI or more.
 
-### 3.2 切题是怎么做的
+### 3.2 How questions are split
 
-云端返回的坐标是**按实际发送的那张图**算的。发送前缩过，坐标就得按比例放大回校正图尺寸，否则题目框会整体偏小偏左上（`ocr_base.normalize_payload` 的 `source_width/source_height` 负责这件事）。
+The coordinates returned by the cloud service refer to **the image that was actually sent**. If it was scaled before sending, the coordinates must be scaled back up to the corrected image's size, otherwise the question boxes end up too small and shifted to the top-left (`source_width/source_height` in `ocr_base.normalize_payload` handle this).
 
-切题优先用云端返回的版面块 `parsing_res_list`：
+The layout blocks `parsing_res_list` returned by the service are preferred:
 
-1. 每行文字按中心点归到所属版面块，块内的行再合并成行；
-2. 窄且贴页面右侧的块当成材料栏（如“居民公约”），文字按纵向重叠补进对应题目，不参与切题；
-3. 其余块按 y 排序后顺序扫描，只有行首是 `23.（2024夏学考）` 这种“数字.+括号”才算新题，“一、二、”这类小节标题不再当题号；
-4. 选择题认不出“（ ）”时，在题干末行右侧（正文右边界附近）补一个写字区，避免整题 0 写字区。
+1. each text line is assigned to the layout block containing its centre point, then lines inside a block are merged;
+2. a narrow block hugging the right side of the page is treated as a material column (e.g. a notice box); its text is attached to the overlapping question and it does not take part in splitting;
+3. the remaining blocks are scanned top to bottom, and only a line that starts with a pattern like `23.（2024夏学考）` ("number + dot + bracket") begins a new question; section headings such as "一、二、" are no longer taken as question numbers;
+4. when a multiple-choice question has no recognisable "（ ）", a writing area is added at the right of the last line of the stem so a question never ends up with zero writing areas.
 
-没有版面块时才退回按竖直空白带分栏的老逻辑。想离线验证切题效果，用 `data/raw_sample.json` 里的原始返回跑一遍即可，不必重新调接口。
+Without layout blocks it falls back to the older logic that splits columns by vertical white bands. To check splitting offline, run the raw response in `data/raw_sample.json` through the code, no need to call the API again.
 
-## 4. 启动网站
+### 3.3 Poor recognition: is it the image or the API?
 
-推荐双击项目根目录的 **`start.cmd`**（等于运行 `run.ps1`）。脚本会自动切到项目目录、用 `.venv` 里的解释器启动服务，并提示访问地址。
+Look at `data/ocr/<image id>.json` first: a low average confidence mixed with gibberish such as `ro dod aw sH` usually points to **the image itself**, not a broken API.
 
-也可以用 PowerShell 手动启动（必须在项目目录下执行，否则会报 `ModuleNotFoundError: No module named 'app'`）：
+Measured on one English homework page (thin paper + strong light: the text on the back shows through, plus a hand shadow):
+
+| What was sent | Avg. confidence | Result |
+| --- | --- | --- |
+| Original phone photo, as is | 0.71 | Gibberish everywhere, items 43–45 polluted by show-through |
+| Corrected image (old flow: scale + JPEG) | 0.71 | Same gibberish |
+| Corrected image + pre-processing (current flow) | 0.96 | Clean text, confidence 0.99–1.00 |
+
+The original and the old flow fail identically and the pre-processed image is read correctly straight away, so the cloud API itself is fine: it simply reads the show-through as body text. Two things were added:
+
+1. **Pre-processing** (`app/services/preprocess.py`): a large-scale background estimate removes shadows and uneven lighting, then a levels step maps brightness: printed text is darkest (normalised brightness about 0.15–0.35) while show-through is clearly lighter (about 0.6–0.85), so everything above `HIGH` is turned white. Only the copy that is sent is processed; `corrected.png` is unchanged. If strokes get faint raise `HIGH` (e.g. 0.75); if show-through remains lower it (e.g. 0.62).
+2. **Dropping low-confidence noise lines**: single characters misread from margins or rules are discarded; lone "（", "）" and underscores, which locate writing areas, are kept.
+
+One real code bug was fixed as well: when no page outline was found, the fallback frame used to be inset by 2%, which cut off the page margin for photos where the paper fills the frame (for example the "2" of "24." was cut off and OCR read "4."). The fallback is now the whole image. **Existing corrected images must be re-corrected ("Confirm correction") to benefit.**
+
+Photo tips: put a sheet of white paper or a dark board behind the page to block show-through, avoid raking light, fill the frame with the paper, and keep hands and phone from casting shadows.
+
+## 4. Starting the website
+
+Double-click **`start.cmd`** in the project root (it runs `run.ps1`). The script switches to the project directory, starts the service with the interpreter from `.venv` and prints the address.
+
+You can also start it manually from PowerShell (it must be run from the project directory, otherwise you get `ModuleNotFoundError: No module named 'app'`):
 
 ```powershell
 cd D:\3dprinthomework\homework-writer
 .\.venv\Scripts\python.exe -m app.main
 ```
 
-**这个窗口就是服务本身**：关掉窗口或按 `Ctrl+C`，服务立即停止，端口 8000 随之释放，不会在后台残留进程。看到 `Uvicorn running on http://0.0.0.0:8000` 就表示启动成功。
+**This window is the service**: closing it or pressing `Ctrl+C` stops the service immediately and frees port 8000; nothing stays in the background. `Uvicorn running on http://0.0.0.0:8000` means it started.
 
-不要用 `Start-Process ... -WindowStyle Hidden` 之类的方式把服务藏到后台：那样关掉窗口服务还在跑，反复启动会堆出一堆监听同一端口的进程。
+Do not hide the service in the background with something like `Start-Process ... -WindowStyle Hidden`: closing the window would leave it running, and repeated starts pile up processes listening on the same port.
 
-检查端口有没有被占用：
+Check whether the port is in use:
 
 ```powershell
 Get-NetTCPConnection -LocalPort 8000 -State Listen
 ```
 
-有输出说明还有服务在跑，用返回的 `OwningProcess` 结束它：
+If there is output, a service is still running; stop it with the returned `OwningProcess`:
 
 ```powershell
 Stop-Process -Id <OwningProcess> -Force
 ```
 
-改了 `.env` 之后必须重启进程（`Ctrl+C` 再重新运行），刷新浏览器不会生效。
+After editing `.env` you must restart the process (`Ctrl+C`, then run it again); refreshing the browser has no effect.
 
-## 5. 访问与操作
+## 5. Using the site
 
-- 电脑首页：<http://127.0.0.1:8000>
-- 健康检查：<http://127.0.0.1:8000/api/health>
-- API 文档：<http://127.0.0.1:8000/api/docs>
+- Home page on the PC: <http://127.0.0.1:8000>
+- Health check: <http://127.0.0.1:8000/api/health>
+- API docs: <http://127.0.0.1:8000/api/docs>
 
-操作顺序：
+Steps:
 
-1. 拍照或上传一张作业图片。
-2. 在 02 段检查四个蓝点，拖到纸张四角，点“确认校正”。
-3. 在 03 段输入纸张宽、长（cm），点“保存尺寸”。
-4. 点“开始识别题目”，等 04 段出现蓝色题目框和红色写字区。
-5. 在 04 段修正：拖框移动、拖四角缩放、增删框、改题目文字、改写字区归属。
-6. 点“保存到数据库”，页面会显示作业编号和题目数量。
+1. Take or upload a homework photo.
+2. In section 02 check the four blue dots, drag them to the paper corners, click "Confirm correction".
+3. In section 03 enter the paper width and height (cm) and click "Save size".
+4. Click "Recognize questions" and wait for the blue question boxes and red writing areas in section 04.
+5. Fix things in section 04: drag boxes to move them, drag corner dots to resize, add or delete boxes, edit question text, change which question a writing area belongs to.
+6. Click "Save to database"; the page shows the assignment number and the number of questions.
 
-## 6. 手机局域网访问
+**Interface language**: the switch at the top right toggles between "中文" and "English" and the choice is remembered in the browser. You can also force it with `http://127.0.0.1:8000/?lang=en` or `?lang=zh`. The page's `<html lang>` becomes `zh-CN` or `en` accordingly. On the first visit the browser language decides (a Chinese browser gets Chinese, anything else English). All texts live in `web/i18n.js`; to add a language, add one more dictionary there. Error messages from the backend are currently written in Chinese; the English interface translates the known ones and shows the rest unchanged.
 
-1. 电脑与手机连同一个 Wi-Fi，`.env` 保持 `HOMEWORK_WRITER_HOST=0.0.0.0`。
-2. `ipconfig` 查 WLAN 的 IPv4，例如 `192.168.1.208`。
-3. 手机浏览器打开 `http://192.168.1.208:8000`（换成实际地址）。
-4. 点“拍照”，允许相机权限。
+## 6. Access from a phone on the LAN
 
-电脑能访问而手机不能时，检查 Windows 防火墙是否允许 Python 在专用网络通信，以及路由器是否开了设备隔离。不要把服务暴露到公网。
+1. Connect the PC and the phone to the same Wi-Fi and keep `HOMEWORK_WRITER_HOST=0.0.0.0` in `.env`.
+2. Run `ipconfig` and read the WLAN IPv4 address, e.g. `192.168.1.208`.
+3. Open `http://192.168.1.208:8000` (use your real address) in the phone browser.
+4. Tap "Take photo" and allow camera access.
 
-## 7. 响应式测试
+If the PC works but the phone does not, check that Windows Firewall allows Python on private networks and that the router has no device isolation. Do not expose the service to the internet.
 
-1. 按 `F12`，再按 `Ctrl+Shift+M` 打开设备工具栏。
-2. 分别测 `360×800`、`390×844`、`1440×900`。
-3. 检查没有横向滚动条、按钮触摸区 ≥44px、正文 ≥16px。
-4. 04 段在手机上画布与面板上下堆叠，宽屏（≥900px）才左右分栏。
+## 7. Responsive testing
 
-## 8. 接口清单
+1. Press `F12`, then `Ctrl+Shift+M` for the device toolbar.
+2. Test `360×800`, `390×844` and `1440×900`.
+3. Check there is no horizontal scrollbar, touch targets are ≥44 px and body text is ≥16 px.
+4. In section 04 the canvas and the panel stack vertically on phones; they sit side by side only on wide screens (≥900 px).
 
-| 方法 | 地址 | 用途 |
+## 8. API
+
+| Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/` | 首页 |
-| GET | `/api/health` | 通信检查，返回上传大小限制 |
-| POST | `/api/upload` | 上传并校验图片，自动归类保存 |
-| GET | `/api/upload/{image_id}/source` | 原图 |
-| GET | `/api/upload/{image_id}/corrected` | 校正图 |
-| GET | `/api/upload/{image_id}/corners` | 自动检测纸张四角坐标 |
-| POST | `/api/upload/{image_id}/warp` | 四点透视校正，生成 corrected.png |
-| POST | `/api/upload/{image_id}/paper-size` | 保存实际纸张尺寸（cm → mm） |
-| POST | `/api/analyze/{image_id}` | OCR + 题目划分 + 看图题裁剪 |
-| POST | `/api/save/{image_id}` | 保存编辑后的题目框与写字区 |
-| GET | `/api/assignment/{id}` | 读取已保存的一条作业 |
+| GET | `/` | Home page |
+| GET | `/api/health` | Connectivity check, returns the upload size limit |
+| POST | `/api/upload` | Upload and validate an image, file it automatically |
+| GET | `/api/upload/{image_id}/source` | Original image |
+| GET | `/api/upload/{image_id}/corrected` | Corrected image |
+| GET | `/api/upload/{image_id}/corners` | Automatically detected paper corners |
+| POST | `/api/upload/{image_id}/warp` | Four-point perspective correction, creates corrected.png |
+| POST | `/api/upload/{image_id}/paper-size` | Save the real paper size (cm → mm) |
+| POST | `/api/analyze/{image_id}` | OCR + question splitting + picture-question cropping |
+| POST | `/api/save/{image_id}` | Save the edited question boxes and writing areas |
+| GET | `/api/assignment/{id}` | Read one saved assignment |
 
-## 9. 数据落盘结构
+## 9. Data layout
 
 ```text
 data/
-├── uploads/图片ID/original.jpg          # 原图
-├── pages/图片ID/corrected.png           # 校正图
-├── pages/图片ID/paper_size.json         # 实际尺寸（mm）
-├── crops/图片ID/q2.png                  # 看图题题目区裁剪
-├── ocr/图片ID.json                      # 原始 OCR 文字行
-└── round1.db                            # assignment + item 两张表
+├── uploads/<image id>/original.jpg      # original image
+├── pages/<image id>/corrected.png       # corrected image
+├── pages/<image id>/paper_size.json     # real size (mm)
+├── crops/<image id>/q2.png              # crop of a picture question
+├── ocr/<image id>.json                  # raw OCR text lines
+└── round1.db                            # assignment + item tables
 ```
 
-数据库字段要点：
+Key database fields:
 
-- `assignment`：原图路径、校正图路径、纸张宽高（mm）、图片像素宽高、创建时间。
-- `item`：所属作业、题目文字、题目框 JSON、写字区 JSON（一题可多个）、`has_picture`、裁剪图路径；主键 `(id, assignment_id)`，作业删除时级联删除。
+- `assignment`: original image path, corrected image path, paper width/height (mm), image pixel width/height, creation time.
+- `item`: owning assignment, question text, question box JSON, writing-area JSON (several per question), `has_picture`, crop path; primary key `(id, assignment_id)`, deleting an assignment cascades.
 
-所有坐标都是**校正图的原始像素**，不是屏幕坐标。
+All coordinates are **raw pixels of the corrected image**, not screen coordinates.
 
-## 10. 项目目录
+## 10. Project layout
 
 ```text
 homework-writer/
-├── README.md
+├── README.md                # English
+├── README.zh-CN.md          # 简体中文
 ├── requirements.txt
-├── start.cmd                # 双击启动
-├── run.ps1                  # 启动脚本，窗口即服务
+├── start.cmd                # double-click to start
+├── run.ps1                  # start script, the window is the service
 ├── .gitignore
-├── .env                     # 本机配置，不提交
-├── .env.example             # 配置要求与示例
+├── .env                     # local settings, not committed
+├── .env.example             # settings with documentation
 ├── app/
-│   ├── main.py              # FastAPI 入口
+│   ├── main.py              # FastAPI entry point
 │   ├── api/
-│   │   ├── upload.py        # 上传、四角、校正、尺寸
-│   │   ├── detect.py        # OCR、划分、看图题裁剪
-│   │   └── save.py          # 保存与读取
+│   │   ├── upload.py        # upload, corners, correction, size
+│   │   ├── detect.py        # OCR, splitting, picture-question cropping
+│   │   └── save.py          # save and read back
 │   ├── core/
-│   │   ├── config.py        # 读取 .env
-│   │   ├── db.py            # SQLite 初始化与读写
-│   │   └── units.py         # cm/mm 换算
+│   │   ├── config.py        # reads .env
+│   │   ├── db.py            # SQLite setup and access
+│   │   └── units.py         # cm/mm conversion
 │   ├── services/
-│   │   ├── warp.py          # 四角检测与透视校正
-│   │   ├── ocr_base.py      # OCR 结果归一化
-│   │   ├── ocr_api.py       # 云端 OCR
-│   │   ├── ocr_mock.py      # 离线测试数据
-│   │   ├── ocr_local.py     # 本地 OCR 占位
-│   │   ├── segment.py       # 题目切分与写字区
-│   │   ├── picture_flag.py  # 看图题判断
-│   │   └── llm_client.py    # 未来占位，不使用
+│   │   ├── warp.py          # corner detection and perspective correction
+│   │   ├── ocr_base.py      # OCR result normalisation
+│   │   ├── ocr_api.py       # cloud OCR
+│   │   ├── ocr_mock.py      # offline test data
+│   │   ├── ocr_local.py     # local OCR placeholder
+│   │   ├── preprocess.py    # pre-send cleanup: flatten lighting, wipe out show-through
+│   │   ├── segment.py       # question splitting and writing areas
+│   │   ├── picture_flag.py  # picture-question detection
+│   │   └── llm_client.py    # future placeholder, unused
 │   └── prompts/
 ├── web/
-│   ├── index.html           # 四个操作区
-│   ├── style.css            # 蓝色主色 + 淡红辅色
-│   ├── crop.js              # 四角拖拽编辑器
-│   ├── boxes.js             # 题目框/写字区编辑器
-│   └── app.js               # 全流程交互
+│   ├── index.html           # the four work areas
+│   ├── style.css            # blue primary colour + soft red accent
+│   ├── i18n.js              # Chinese / English texts and switching
+│   ├── crop.js              # four-corner drag editor
+│   ├── boxes.js             # question/writing-area box editor
+│   └── app.js               # the whole interaction flow
 ├── data/
 └── tests/
 ```
 
-## 11. 常见问题
+## 11. FAQ
 
-- **点识别提示没有密钥**：`.env` 里的 `HOMEWORK_WRITER_OCR_API_KEY` 还是空的，填上真实 Token 后重启服务。
-- **识别报 502**：接口地址、Token、网络三选一有问题；错误信息会说明是超时、401 还是返回内容无法解析。
-- **偶发 SSL EOF 或超时**：多是本地网络切换或代理抖动，先原样重试一次；连续失败就检查代理/VPN，必要时重启服务进程。
-- **没有识别到题目**：图片太糊或被裁掉题号；可以手动“增加题目框”再保存。
-- **保存报 409**：还没保存纸张尺寸，回到 03 段先保存。
-- **写字区没有自动生成**：只在括号、下划线、横线处生成；解答题按比例留白，可以手动加框。
+- **"No key" message when recognizing**: `HOMEWORK_WRITER_OCR_API_KEY` in `.env` is still empty; fill in the real token and restart.
+- **Recognition returns 502**: one of API URL, token or network is wrong; the message says whether it was a timeout, a 401 or an unparsable response.
+- **Occasional SSL EOF or timeout**: usually a network switch or proxy hiccup; retry once as is, and if it keeps failing check the proxy/VPN and restart the service.
+- **Gibberish and low confidence everywhere**: most likely show-through from the back of the paper or a shadow, see 3.3; make sure `HOMEWORK_WRITER_OCR_PREPROCESS=1` and tune `_HIGH` if needed.
+- **No questions recognized**: the image is too blurry or the question numbers are cropped; add a question box by hand and save.
+- **Saving returns 409**: the paper size has not been saved yet; go back to section 03 and save it first.
+- **No writing area was generated**: they are only generated at brackets, underscores and rules; free-response questions get proportional white space, and you can add boxes by hand.
 
-## 12. Git 与数据安全
+## 12. Git and data safety
 
-`.env`、`config.yaml`、`data/`、`.venv/` 都已加入 `.gitignore`。`.env.example` 不含真实密钥，可以提交。不要把身份证、真实姓名等隐私内容写进提交文件。
+`.env`, `config.yaml`, `data/` and `.venv/` are in `.gitignore`. `.env.example` contains no real key and can be committed. Do not put ID numbers, real names or other private data in committed files.

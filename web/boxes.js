@@ -58,7 +58,7 @@ window.BoxEditor = (() => {
                 notifySelection();
                 resolve();
             };
-            image.onerror = () => reject(new Error("校正图片加载失败，请重试。"));
+            image.onerror = () => reject(new Error(window.I18n.t("boxes.loadFailed")));
             image.src = source;
         });
     }
@@ -346,7 +346,7 @@ window.BoxEditor = (() => {
         const height = Math.min(image.naturalHeight * 0.12, 160);
         items.push({
             id: items.length + 1,
-            question_text: "（人工新增题目，请补充文字）",
+            question_text: window.I18n.t("boxes.newQuestionText"),
             question_box: {
                 x: (image.naturalWidth - width) / 2,
                 y: image.naturalHeight * 0.4 + items.length * 12,
@@ -365,11 +365,11 @@ window.BoxEditor = (() => {
     /** 给当前选中的题目新增一个写字区。 */
     function addAnswer() {
         if (!selection) {
-            return "请先选中一道题目，再添加写字区。";
+            return "boxes.pickQuestionFirst";
         }
         const item = items[selection.itemIndex];
         if (!item) {
-            return "请先选中一道题目，再添加写字区。";
+            return "boxes.pickQuestionFirst";
         }
         const width = Math.min(item.question_box.width, image.naturalWidth * 0.6);
         const height = Math.min(90, image.naturalHeight * 0.08);
@@ -396,7 +396,7 @@ window.BoxEditor = (() => {
     /** 删除当前选中的题目或写字区；删除题目时一并删除其写字区。 */
     function deleteSelected() {
         if (!selection) {
-            return "请先选中要删除的框。";
+            return "boxes.pickBoxToDelete";
         }
         if (selection.kind === "question") {
             items.splice(selection.itemIndex, 1);
@@ -419,16 +419,16 @@ window.BoxEditor = (() => {
     /** 把选中的写字区改到另一道题目下。 */
     function reassignAnswer(targetItemIndex) {
         if (!selection || selection.kind !== "answer") {
-            return "请先选中一个写字区。";
+            return "boxes.pickAnswerFirst";
         }
         const target = items[targetItemIndex];
         const source = items[selection.itemIndex];
         if (!target || !source) {
-            return "目标题目不存在。";
+            return "boxes.targetMissing";
         }
         const [answer] = source.answer_boxes.splice(selection.answerIndex, 1);
         if (!answer) {
-            return "这个写字区已经不存在，请重新选中。";
+            return "boxes.answerGone";
         }
         answer.id = `answer_${target.answer_boxes.length + 1}`;
         target.answer_boxes.push(answer);
@@ -484,8 +484,13 @@ window.BoxEditor = (() => {
         notifySelection();
     }
 
+    /** 返回当前选中状态（切换语言后重绘右侧面板用）。 */
+    function getSelection() {
+        return selection;
+    }
+
     return {
         init, load, addQuestion, addAnswer, deleteSelected,
-        reassignAnswer, updateQuestionText, getItems, select,
+        reassignAnswer, updateQuestionText, getItems, select, getSelection,
     };
 })();

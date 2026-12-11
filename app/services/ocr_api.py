@@ -10,12 +10,20 @@ from app.core.config import (
     OCR_API_TIMEOUT,
     OCR_API_URL,
     OCR_MAX_SIDE,
+    OCR_MIN_CONFIDENCE,
+    OCR_PREPROCESS,
+    OCR_PREPROCESS_HIGH,
+    OCR_PREPROCESS_LOW,
     OCR_SEND_JPEG_QUALITY,
 )
 from app.services.ocr_base import normalize_payload
+from app.services.preprocess import clean_page
 
 # 图片输入固定为 1；本阶段只处理单页作业图片。
 IMAGE_FILE_TYPE = 1
+
+# 只由这些字符组成的行（如单独的“）”、下划线）是写字区的定位依据，不当噪声丢弃。
+STRUCTURAL_CHARS = set("（）()[]【】〔〕_＿—-–.．。,，、 ")
 
 
 def get_image_size(image_path):
@@ -39,6 +47,10 @@ def prepare_send_image(image_path):
         raise ValueError("无法读取校正图片，请重新完成校正。")
     if image.ndim == 3 and image.shape[2] == 4:
         image = cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
+
+    # 先抹掉背面透字、压平光照，再缩放压缩（只影响发出去的副本）。
+    if OCR_PREPROCESS:
+        image = clean_page(image, OCR_PREPROCESS_LOW, OCR_PREPROCESS_HIGH)
 
     height, width = image.shape[:2]
     long_side = max(width, height)
@@ -111,14 +123,33 @@ def call_api(image_path):
         raise RuntimeError("云端 OCR 返回的不是 JSON，请检查接口地址。") from error
 
 
+def is_structural_text(text):
+    """括号、下划线等结构符号即使置信度低也要保留：写字区就靠它们定位。"""
+    return all(char in STRUCTURAL_CHARS for char in text)
+
+
+def drop_noise_lines(lines):
+    """丢弃低置信度的噪声行（如空白处被误认的单个字符）。"""
+    if not OCR_MIN_CONFIDENCE:
+        return lines
+    kept = [
+        line
+        for line in lines
+        if line["confidence"] >= OCR_MIN_CONFIDENCE or is_structural_text(line["text"])
+    ]
+    # 全被过滤掉时宁可保留原结果，交给后面的流程报“没有识别到题目”。
+    return kept or lines
+
+
 def recognize(image_path):
     """识别整张校正图片，返回统一的文字行列表。"""
     image_width, image_height = get_image_size(image_path)
     payload, send_width, send_height = call_api(image_path)
-    return normalize_payload(
+    lines = normalize_payload(
         payload,
         image_width,
         image_height,
         source_width=send_width,
         source_height=send_height,
     )
+    return drop_noise_lines(lines)

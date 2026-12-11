@@ -55,6 +55,21 @@ OCR_SEND_JPEG_QUALITY = int(os.getenv("HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY", "
 if not 0 <= OCR_SEND_JPEG_QUALITY <= 95:
     raise ValueError("HOMEWORK_WRITER_OCR_SEND_JPEG_QUALITY 只能是 0 到 95，0 表示发送 PNG。")
 
+# 发送前的图像预处理：压平光照 + 抹掉纸张背面透过来的字。
+# 0 关闭；LOW/HIGH 是归一化亮度的色阶范围（纸面=1.0，印刷字约 0.15-0.35，透字约 0.6-0.85）。
+OCR_PREPROCESS = os.getenv("HOMEWORK_WRITER_OCR_PREPROCESS", "1").strip().lower() not in {
+    "0", "false", "no", "off", "",
+}
+OCR_PREPROCESS_LOW = float(os.getenv("HOMEWORK_WRITER_OCR_PREPROCESS_LOW", "0.40"))
+OCR_PREPROCESS_HIGH = float(os.getenv("HOMEWORK_WRITER_OCR_PREPROCESS_HIGH", "0.68"))
+if not 0 <= OCR_PREPROCESS_LOW < OCR_PREPROCESS_HIGH <= 1.2:
+    raise ValueError("HOMEWORK_WRITER_OCR_PREPROCESS_LOW 必须小于 HIGH，且都在 0 到 1.2 之间。")
+
+# 低于这个置信度的文字行视为噪声丢弃（括号、下划线等结构符号除外）；0 表示不过滤。
+OCR_MIN_CONFIDENCE = float(os.getenv("HOMEWORK_WRITER_OCR_MIN_CONFIDENCE", "0.5"))
+if not 0 <= OCR_MIN_CONFIDENCE < 1:
+    raise ValueError("HOMEWORK_WRITER_OCR_MIN_CONFIDENCE 必须在 0（含）到 1（不含）之间。")
+
 # 单张题目裁剪图最多占纸张高度的比例，避免生成过大的写字框。
 MAX_ANSWER_BOX_RATIO = float(os.getenv("HOMEWORK_WRITER_MAX_ANSWER_BOX_RATIO", "0.45"))
 

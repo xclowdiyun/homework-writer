@@ -39,7 +39,7 @@ window.CropEditor = (() => {
                 resizeCanvas();
                 resolve();
             };
-            image.onerror = () => reject(new Error("原图加载失败，请重新上传。"));
+            image.onerror = () => reject(new Error(window.I18n.t("crop.loadFailed")));
             image.src = source;
         });
     }

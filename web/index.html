@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="基于 3D 打印技术的手写作业识别与处理工具">
+    <meta name="description" content="基于 3D 打印技术的手写作业识别与处理工具" data-i18n-attr="content:meta.description">
     <title>Homework Writer</title>
     <link rel="stylesheet" href="/static/style.css">
+    <!-- i18n.js 必须最先加载，其余脚本会用到 window.I18n。 -->
+    <script src="/static/i18n.js" defer></script>
     <script src="/static/crop.js" defer></script>
     <script src="/static/boxes.js" defer></script>
     <script src="/static/app.js" defer></script>
@@ -17,12 +19,18 @@
                 <span class="brand-mark" aria-hidden="true">HW</span>
                 <div>
                     <p class="brand-name">Homework Writer</p>
-                    <p class="brand-subtitle">手写作业识别与处理工具</p>
+                    <p class="brand-subtitle" data-i18n="brand.subtitle">手写作业识别与处理工具</p>
                 </div>
             </div>
-            <div id="backend-status" class="status checking" role="status" aria-live="polite">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span id="status-text">正在检查后端连接</span>
+            <div class="header-tools">
+                <div class="lang-switch" role="group" aria-label="语言 / Language" data-i18n-attr="aria-label:lang.label">
+                    <button type="button" data-lang="zh" lang="zh-CN">中文</button>
+                    <button type="button" data-lang="en" lang="en">English</button>
+                </div>
+                <div id="backend-status" class="status checking" role="status" aria-live="polite">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span id="status-text" data-i18n="status.checking">正在检查后端连接</span>
+                </div>
             </div>
         </div>
     </header>
@@ -30,136 +38,135 @@
     <main class="container main-content">
         <section class="hero" aria-labelledby="hero-title">
             <div class="hero-main">
-                <span class="stage-tag">01 · 拍照与上传</span>
-                <h1 id="hero-title">拍下作业，<br>从这里开始。</h1>
-                <p class="hero-description">
-                    上传后自动寻找纸张四角，校正正面视角，再自动识别题目和写字区，
-                    最后人工确认并保存到数据库。
+                <span class="stage-tag" data-i18n="hero.stage">01 · 拍照与上传</span>
+                <h1 id="hero-title" data-i18n-html="hero.title">拍下作业，<br>从这里开始。</h1>
+                <p class="hero-description" data-i18n="hero.description">
+                    上传后自动寻找纸张四角，校正正面视角，再自动识别题目和写字区，最后人工确认并保存到数据库。
                 </p>
             </div>
 
             <section class="upload-card" aria-labelledby="upload-title">
-                <h2 id="upload-title">选择作业图片</h2>
-                <p>选择图片后将自动上传并检测纸张四角。</p>
+                <h2 id="upload-title" data-i18n="upload.title">选择作业图片</h2>
+                <p data-i18n="upload.subtitle">选择图片后将自动上传并检测纸张四角。</p>
                 <div class="upload-actions">
-                    <button id="camera-button" class="action-button primary-button" type="button">拍照</button>
-                    <button id="file-button" class="action-button secondary-button" type="button">上传文件</button>
+                    <button id="camera-button" class="action-button primary-button" type="button" data-i18n="upload.camera">拍照</button>
+                    <button id="file-button" class="action-button secondary-button" type="button" data-i18n="upload.file">上传文件</button>
                 </div>
                 <input id="camera-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" capture="environment" hidden>
                 <input id="file-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
-                <p id="upload-hint" class="upload-hint">支持 JPG、JPEG、PNG、WEBP，单张不超过 10 MB。</p>
-                <p id="upload-status" class="upload-status" role="status" aria-live="polite">尚未选择图片</p>
+                <p id="upload-hint" class="upload-hint" data-i18n="upload.hint" data-i18n-params='{"max":10}'>支持 JPG、JPEG、PNG、WEBP，单张不超过 10 MB。</p>
+                <p id="upload-status" class="upload-status" role="status" aria-live="polite" data-i18n="upload.none">尚未选择图片</p>
             </section>
         </section>
 
         <section id="preview-section" class="preview-section" aria-labelledby="preview-title" hidden>
             <div class="preview-image-wrapper">
-                <img id="image-preview" alt="已选择的作业图片预览">
+                <img id="image-preview" alt="已选择的作业图片预览" data-i18n-attr="alt:preview.alt">
             </div>
             <div class="preview-info">
-                <p class="section-label">上传结果</p>
-                <h2 id="preview-title">原件已保存</h2>
+                <p class="section-label" data-i18n="preview.label">上传结果</p>
+                <h2 id="preview-title" data-i18n="preview.title">原件已保存</h2>
                 <p id="selected-file" class="selected-file"></p>
                 <div id="upload-result" class="upload-result" hidden>
-                    <p class="result-label">图片 ID</p>
+                    <p class="result-label" data-i18n="preview.imageId">图片 ID</p>
                     <p id="image-id" class="result-value"></p>
-                    <p class="result-label">原图路径</p>
+                    <p class="result-label" data-i18n="preview.path">原图路径</p>
                     <p id="saved-path" class="result-value"></p>
                 </div>
             </div>
         </section>
 
         <section id="crop-section" class="tool-section" aria-labelledby="crop-title" hidden>
-            <span class="stage-tag">02 · 自动选框与校正</span>
+            <span class="stage-tag" data-i18n="crop.stage">02 · 自动选框与校正</span>
             <div class="tool-heading">
                 <div>
-                    <h2 id="crop-title">确认纸张四个角</h2>
-                    <p>拖动蓝色圆点调整位置，触摸时圆点周围也有操作区域。</p>
+                    <h2 id="crop-title" data-i18n="crop.title">确认纸张四个角</h2>
+                    <p data-i18n="crop.description">拖动蓝色圆点调整位置，触摸时圆点周围也有操作区域。</p>
                 </div>
             </div>
             <p id="crop-status" class="process-status" role="status" aria-live="polite"></p>
             <div class="canvas-container">
-                <canvas id="crop-canvas" aria-label="纸张四角选框，可拖动四个角点"></canvas>
+                <canvas id="crop-canvas" aria-label="纸张四角选框，可拖动四个角点" data-i18n-attr="aria-label:crop.canvasLabel"></canvas>
             </div>
             <div class="tool-actions">
-                <button id="detect-again-button" class="action-button secondary-button" type="button">重新自动检测</button>
-                <button id="warp-button" class="action-button primary-button" type="button" disabled>确认校正</button>
+                <button id="detect-again-button" class="action-button secondary-button" type="button" data-i18n="crop.detectAgain">重新自动检测</button>
+                <button id="warp-button" class="action-button primary-button" type="button" disabled data-i18n="crop.warp">确认校正</button>
             </div>
         </section>
 
         <section id="corrected-section" class="tool-section" aria-labelledby="corrected-title" hidden>
-            <span class="stage-tag">03 · 实际尺寸与识别</span>
-            <h2 id="corrected-title">校正结果与纸张尺寸</h2>
+            <span class="stage-tag" data-i18n="corrected.stage">03 · 实际尺寸与识别</span>
+            <h2 id="corrected-title" data-i18n="corrected.title">校正结果与纸张尺寸</h2>
             <div class="corrected-layout">
                 <div>
                     <div class="preview-image-wrapper corrected-image-wrapper">
-                        <img id="corrected-preview" alt="透视校正后的作业图片">
+                        <img id="corrected-preview" alt="透视校正后的作业图片" data-i18n-attr="alt:corrected.alt">
                     </div>
                     <p id="corrected-path" class="result-value small-result"></p>
                     <p id="corrected-pixels" class="muted-text"></p>
                 </div>
 
                 <form id="paper-form" class="paper-form" novalidate>
-                    <h3>输入校正后纸张的实际尺寸</h3>
-                    <p class="muted-text">宽度对应图片横向，长度对应图片纵向；单位 cm，最多两位小数。</p>
+                    <h3 data-i18n="paper.heading">输入校正后纸张的实际尺寸</h3>
+                    <p class="muted-text" data-i18n="paper.description">宽度对应图片横向，长度对应图片纵向；单位 cm，最多两位小数。</p>
                     <div class="form-row">
-                        <label for="paper-width">纸张宽度（cm）</label>
-                        <input id="paper-width" name="paper-width" type="text" inputmode="decimal" autocomplete="off" placeholder="例如 21.00" required>
+                        <label for="paper-width" data-i18n="paper.widthLabel">纸张宽度（cm）</label>
+                        <input id="paper-width" name="paper-width" type="text" inputmode="decimal" autocomplete="off" placeholder="例如 21.00" data-i18n-attr="placeholder:paper.widthPlaceholder" required>
                     </div>
                     <div class="form-row">
-                        <label for="paper-height">纸张长度（cm）</label>
-                        <input id="paper-height" name="paper-height" type="text" inputmode="decimal" autocomplete="off" placeholder="例如 29.70" required>
+                        <label for="paper-height" data-i18n="paper.heightLabel">纸张长度（cm）</label>
+                        <input id="paper-height" name="paper-height" type="text" inputmode="decimal" autocomplete="off" placeholder="例如 29.70" data-i18n-attr="placeholder:paper.heightPlaceholder" required>
                     </div>
-                    <button id="save-size-button" class="action-button primary-button full-button" type="submit">保存尺寸</button>
+                    <button id="save-size-button" class="action-button primary-button full-button" type="submit" data-i18n="paper.save">保存尺寸</button>
                     <p id="size-status" class="process-status" role="status" aria-live="polite"></p>
                     <div id="paper-result" class="paper-result" hidden></div>
 
                     <div class="history-section">
-                        <h4>最近 10 次尺寸</h4>
-                        <p id="history-empty" class="muted-text">暂无历史记录</p>
+                        <h4 data-i18n="paper.historyHeading">最近 10 次尺寸</h4>
+                        <p id="history-empty" class="muted-text" data-i18n="paper.historyEmpty">暂无历史记录</p>
                         <div id="history-list" class="history-list"></div>
                     </div>
                 </form>
             </div>
 
             <div class="analyze-bar">
-                <button id="analyze-button" class="action-button primary-button" type="button" disabled>开始识别题目</button>
-                <p id="analyze-status" class="process-status" role="status" aria-live="polite">请先保存纸张尺寸。</p>
+                <button id="analyze-button" class="action-button primary-button" type="button" disabled data-i18n="analyze.button">开始识别题目</button>
+                <p id="analyze-status" class="process-status" role="status" aria-live="polite" data-i18n="analyze.needSize">请先保存纸张尺寸。</p>
             </div>
         </section>
 
         <section id="boxes-section" class="tool-section" aria-labelledby="boxes-title" hidden>
-            <span class="stage-tag">04 · 题目框与写字区</span>
-            <h2 id="boxes-title">检查并调整识别结果</h2>
-            <p>蓝色虚线是题目框，红色虚线是写字区。拖动框可移动，拖四角圆点可缩放，点空白处取消选中。</p>
+            <span class="stage-tag" data-i18n="boxes.stage">04 · 题目框与写字区</span>
+            <h2 id="boxes-title" data-i18n="boxes.title">检查并调整识别结果</h2>
+            <p data-i18n="boxes.description">蓝色虚线是题目框，红色虚线是写字区。拖动框可移动，拖四角圆点可缩放，点空白处取消选中。</p>
 
             <div class="box-toolbar">
-                <button id="add-question-button" class="action-button secondary-button" type="button">增加题目框</button>
-                <button id="add-answer-button" class="action-button secondary-button" type="button">增加写字区</button>
-                <button id="delete-box-button" class="action-button danger-button" type="button">删除选中</button>
+                <button id="add-question-button" class="action-button secondary-button" type="button" data-i18n="boxes.addQuestion">增加题目框</button>
+                <button id="add-answer-button" class="action-button secondary-button" type="button" data-i18n="boxes.addAnswer">增加写字区</button>
+                <button id="delete-box-button" class="action-button danger-button" type="button" data-i18n="boxes.delete">删除选中</button>
             </div>
             <p id="box-status" class="process-status" role="status" aria-live="polite"></p>
 
             <div class="boxes-layout">
                 <div class="canvas-container">
-                    <canvas id="box-canvas" aria-label="题目框和写字区编辑画布"></canvas>
+                    <canvas id="box-canvas" aria-label="题目框和写字区编辑画布" data-i18n-attr="aria-label:boxes.canvasLabel"></canvas>
                 </div>
 
                 <aside class="boxes-panel">
-                    <p id="selection-info" class="selection-info">未选中任何框</p>
+                    <p id="selection-info" class="selection-info" data-i18n="boxes.selectionNone">未选中任何框</p>
 
-                    <label for="question-text">题目文字（可人工修改）</label>
-                    <textarea id="question-text" rows="4" disabled placeholder="选中一道题目后可修改文字"></textarea>
+                    <label for="question-text" data-i18n="boxes.textLabel">题目文字（可人工修改）</label>
+                    <textarea id="question-text" rows="4" disabled placeholder="选中一道题目后可修改文字" data-i18n-attr="placeholder:boxes.textPlaceholder"></textarea>
 
                     <div id="reassign-row" class="form-row" hidden>
-                        <label for="answer-owner">该写字区所属题目</label>
+                        <label for="answer-owner" data-i18n="boxes.ownerLabel">该写字区所属题目</label>
                         <select id="answer-owner"></select>
                     </div>
 
-                    <h3>题目列表</h3>
+                    <h3 data-i18n="boxes.listHeading">题目列表</h3>
                     <div id="item-list" class="item-list"></div>
 
-                    <button id="save-assignment-button" class="action-button primary-button full-button" type="button">保存到数据库</button>
+                    <button id="save-assignment-button" class="action-button primary-button full-button" type="button" data-i18n="save.button">保存到数据库</button>
                     <p id="save-status" class="process-status" role="status" aria-live="polite"></p>
                     <div id="save-result" class="paper-result" hidden></div>
                 </aside>
@@ -170,7 +177,7 @@
     <footer class="site-footer">
         <div class="container footer-content">
             <span>Homework Writer</span>
-            <span>第一轮识别与保存</span>
+            <span data-i18n="footer.note">第一轮识别与保存</span>
         </div>
     </footer>
 </body>

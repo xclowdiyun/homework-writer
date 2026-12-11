@@ -60,14 +60,14 @@ def detect_paper_points(image_path):
             ordered = order_points(points)
             return ordered.tolist(), True, image_width, image_height
 
-    # 没找到可靠轮廓时不假装识别成功，给出贴近原图边缘的四个可调点。
-    margin_x = max(2, round(image_width * 0.02))
-    margin_y = max(2, round(image_height * 0.02))
+    # 没找到可靠轮廓时不假装识别成功，给出整张图的四个角点，由用户手动拖动。
+    # 以前这里向内缩 2%，纸张占满画面时会把页边的题号（如“24.”的“2”）切掉，
+    # 所以现在不再内缩；要去掉桌面等背景，请手动拖动四角。
     fallback = [
-        [margin_x, margin_y],
-        [image_width - 1 - margin_x, margin_y],
-        [image_width - 1 - margin_x, image_height - 1 - margin_y],
-        [margin_x, image_height - 1 - margin_y],
+        [0, 0],
+        [image_width - 1, 0],
+        [image_width - 1, image_height - 1],
+        [0, image_height - 1],
     ]
     return fallback, False, image_width, image_height
 
